@@ -17,6 +17,8 @@
 
 #include <renderer/vulkan/gxm_to_vulkan.h>
 
+#include <vulkan/vulkan_to_string.hpp>
+
 #include <gxm/functions.h>
 #include <util/log.h>
 
@@ -496,12 +498,35 @@ vk::Format translate_format(SceGxmColorBaseFormat format) {
     }
 }
 
+vk::Format fallback_surface_format(SceGxmColorBaseFormat base_format) {
+    // Same bits per pixel as the guest format, so stride and surface sync are unchanged.
+    // Stand-in only: the texel data is reinterpreted, so the colors are wrong.
+    switch (base_format) {
+    case SCE_GXM_COLOR_BASE_FORMAT_U8U3U3U2:
+    case SCE_GXM_COLOR_BASE_FORMAT_S5S5U6:
+        return vk::Format::eR5G6B5UnormPack16;
+    case SCE_GXM_COLOR_BASE_FORMAT_U8S8S8U8:
+        return vk::Format::eR8G8B8A8Unorm;
+    default:
+        return vk::Format::eUndefined;
+    }
+}
+
 vk::Format translate_surface_format(SceGxmColorBaseFormat base_format, bool support_native_rgba4, bool use_shader_interlock) {
     // Interlock uses a typed rgba8 storage image; SPIR-V has no rgba4 image format.
     if (base_format == SCE_GXM_COLOR_BASE_FORMAT_U4U4U4U4 && (!support_native_rgba4 || use_shader_interlock))
         return vk::Format::eR8G8B8A8Unorm;
 
-    return translate_format(base_format);
+    const vk::Format format = translate_format(base_format);
+    if (format != vk::Format::eUndefined)
+        return format;
+
+    // An undefined format must not reach vkCreateImage: MoltenVK turns it into
+    // MTLPixelFormatInvalid and Metal aborts validating the texture descriptor.
+    const vk::Format fallback = fallback_surface_format(base_format);
+    if (fallback != vk::Format::eUndefined)
+        LOG_ERROR("Color surface base_format {:#010x} has no Vulkan format, falling back to {}", static_cast<uint32_t>(base_format), vk::to_string(fallback));
+    return fallback;
 }
 } // namespace color
 
@@ -896,6 +921,21 @@ vk::Format translate_format(SceGxmTextureBaseFormat base_format) {
     default:
         LOG_ERROR("Unknown format {}", log_hex(base_format));
         return {};
+    }
+}
+
+vk::Format fallback_format_same_bpp(SceGxmTextureBaseFormat base_format) {
+    // Same bits per pixel as the guest format, so the upload size still matches.
+    // Stand-in only: the texel data is reinterpreted, so the colors are wrong.
+    switch (gxm::bits_per_pixel(base_format)) {
+    case 8:
+        return vk::Format::eR8Unorm;
+    case 16:
+        return vk::Format::eR5G6B5UnormPack16;
+    case 32:
+        return vk::Format::eR8G8B8A8Unorm;
+    default:
+        return vk::Format::eUndefined;
     }
 }
 

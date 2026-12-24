@@ -443,6 +443,35 @@ static uint32_t get_image_memory_upper_bound(const SceGxmTexture &gxm_texture, c
     return ((stride * height) / vk::texelsPerBlock(vk_format)) * vk::blockSize(vk_format);
 }
 
+namespace {
+
+// The images created below are sampled and filled by transfer, so a format needs
+// both features. An undefined format must never reach vkCreateImage: MoltenVK turns
+// it into MTLPixelFormatInvalid and Metal aborts validating the texture descriptor.
+bool format_is_usable(vk::PhysicalDevice physical_device, vk::Format format) {
+    if (format == vk::Format::eUndefined)
+        return false;
+    const vk::FormatFeatureFlags features = physical_device.getFormatProperties(format).optimalTilingFeatures;
+    const vk::FormatFeatureFlags required = vk::FormatFeatureFlagBits::eSampledImage | vk::FormatFeatureFlagBits::eTransferDst;
+    return (features & required) == required;
+}
+
+vk::Format resolve_sampled_format(vk::PhysicalDevice physical_device, SceGxmTextureBaseFormat base_format, vk::Format format, uint32_t width, uint32_t height) {
+    if (format_is_usable(physical_device, format))
+        return format;
+
+    const vk::Format fallback = texture::fallback_format_same_bpp(base_format);
+    if (!format_is_usable(physical_device, fallback)) {
+        LOG_ERROR("Texture base_format {:#010x} ({}x{}): {} is unusable and no same-bpp fallback exists", static_cast<uint32_t>(base_format), width, height, vk::to_string(format));
+        return format;
+    }
+
+    LOG_ERROR("Texture base_format {:#010x} ({}x{}): {} is unusable, falling back to {}", static_cast<uint32_t>(base_format), width, height, vk::to_string(format), vk::to_string(fallback));
+    return fallback;
+}
+
+} // namespace
+
 void VKTextureCache::configure_texture(const SceGxmTexture &gxm_texture) {
     const SceGxmTextureFormat format = gxm::get_format(gxm_texture);
     const SceGxmTextureBaseFormat base_format = gxm::get_base_format(format);
@@ -471,6 +500,7 @@ void VKTextureCache::configure_texture(const SceGxmTexture &gxm_texture) {
             vk_format = two_bpp ? vk::Format::ePvrtc12BppUnormBlockIMG : vk::Format::ePvrtc14BppUnormBlockIMG;
     } else if (gxm_texture.gamma_mode)
         vk_format = linear_to_srgb(vk_format);
+    vk_format = resolve_sampled_format(state.physical_device, base_format, vk_format, width, height);
 
     current_texture->mip_count = mip_count;
     current_texture->is_cube = is_cube;
@@ -759,6 +789,7 @@ void VKTextureCache::import_configure_impl(SceGxmTextureBaseFormat base_format, 
     vk::Format vk_format = texture::translate_format(base_format);
     if (is_srgb)
         vk_format = linear_to_srgb(vk_format);
+    vk_format = resolve_sampled_format(state.physical_device, base_format, vk_format, width, height);
 
     // manually initialize the image
     image.width = width;

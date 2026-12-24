@@ -41,12 +41,14 @@ vk::StencilOp translate_stencil_op(SceGxmStencilOp stencil_op);
 
 namespace color {
 vk::Format translate_format(SceGxmColorBaseFormat base_format);
+vk::Format fallback_surface_format(SceGxmColorBaseFormat base_format);
 vk::Format translate_surface_format(SceGxmColorBaseFormat base_format, bool support_native_rgba4, bool use_shader_interlock);
 vk::ComponentMapping translate_swizzle(SceGxmColorFormat format);
 } // namespace color
 
 namespace texture {
 vk::Format translate_format(SceGxmTextureBaseFormat base_format);
+vk::Format fallback_format_same_bpp(SceGxmTextureBaseFormat base_format);
 vk::ComponentMapping translate_swizzle(SceGxmTextureFormat format);
 vk::SamplerAddressMode translate_address_mode(SceGxmTextureAddrMode src);
 vk::Filter translate_filter(SceGxmTextureFilter src);
