@@ -460,10 +460,19 @@ vk::Format resolve_sampled_format(vk::PhysicalDevice physical_device, SceGxmText
     if (format_is_usable(physical_device, format))
         return format;
 
-    const vk::Format fallback = texture::fallback_format_same_bpp(base_format);
+    vk::Format fallback = texture::fallback_format_same_bpp(base_format);
     if (!format_is_usable(physical_device, fallback)) {
-        LOG_ERROR("Texture base_format {:#010x} ({}x{}): {} is unusable and no same-bpp fallback exists", static_cast<uint32_t>(base_format), width, height, vk::to_string(format));
-        return format;
+        // Compressed formats (e.g. ASTC block sizes Metal has no pixel format
+        // for, BC/ETC on iOS) and 64bpp formats have no same-bpp stand-in.
+        // Returning the unusable format would abort in Metal validation, so
+        // use RGBA8 as a placeholder image instead: the upload is garbage
+        // until a CPU decoder exists, but the game keeps running and this
+        // log names the format that needs one.
+        fallback = vk::Format::eR8G8B8A8Unorm;
+        if (!format_is_usable(physical_device, fallback)) {
+            LOG_ERROR("Texture base_format {:#010x} ({}x{}): {} is unusable and no fallback exists", static_cast<uint32_t>(base_format), width, height, vk::to_string(format));
+            return format;
+        }
     }
 
     LOG_ERROR("Texture base_format {:#010x} ({}x{}): {} is unusable, falling back to {}", static_cast<uint32_t>(base_format), width, height, vk::to_string(format), vk::to_string(fallback));
