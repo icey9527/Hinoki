@@ -1622,3 +1622,4 @@
 "Screenshot saved to Photos" = "Bildschirmfoto in Fotos gesichert";
 "The screenshot couldn't be saved" = "Das Bildschirmfoto konnte nicht gesichert werden";
 "File" = "Datei";
+".nsp or .xci. They need the keys (prod.keys) and firmware from your console: add them in Settings › Nintendo Switch" = ".nsp oder .xci. Sie brauchen die Schlüssel (prod.keys) und die Firmware deiner Konsole: füge sie unter Einstellungen › Nintendo Switch hinzu";

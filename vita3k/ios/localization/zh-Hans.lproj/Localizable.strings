@@ -1626,3 +1626,4 @@
 "Screenshot saved to Photos" = "截图已保存到“照片”";
 "The screenshot couldn't be saved" = "无法保存截图";
 "File" = "文件";
+".nsp or .xci. They need the keys (prod.keys) and firmware from your console: add them in Settings › Nintendo Switch" = ".nsp 或 .xci。需要你自己主机的密钥（prod.keys）和固件：请在“设置 › Nintendo Switch”中添加";

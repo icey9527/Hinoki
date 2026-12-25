@@ -866,6 +866,8 @@ HOME at 42. **What each fix does on a phone is not known yet**; the causes are f
 - **Motion**: the core wants x right, y up on the screen, z out of it, flat is (0, 0, -1): derived from `sdl_driver.cpp` and Eden's Android app, which
   agree. A controller's acceleration was passed on with the wrong axes. The phone's own sensors can be used (Phone motion, off by default).
 - Also new: remove a game from the library, compatibility reports, title ID and size on the information page.
+- A damaged .nsp in the updates folder asked for gigabytes (`PartitionFilesystem` trusted its header) and iOS would have closed Hinoki: checked now.
+- UI preview has the Switch game page, updates and DLC, cheats and the quick menu (`switch*`, `menu:switch`).
 - Tests: `.ci/tests/switch_content.swift` (files, cheats, saves, cloud) and two runs in `.ci/eden-test/run.sh` (addons, percent).
 
 ## 3. New lessons (do not repeat)

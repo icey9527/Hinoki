@@ -74,7 +74,16 @@ struct SwitchAddon: Identifiable, Hashable {
     let bytes: Int64
     let kind: SwitchID.Kind?
     var id: String { file.path }
-    var name: String { file.deletingPathExtension().lastPathComponent }
+    /// Without the [title ID][v65536] that dumps carry in their names
+    var name: String {
+        let whole = file.deletingPathExtension().lastPathComponent
+        let short = whole.replacingOccurrences(of: #"\[[^\]]*\]"#, with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+        return short.isEmpty ? whole : short
+    }
+    /// The version in the file's name, as dumps write it: [v131072] is the second update
+    var version: String? {
+        file.lastPathComponent.range(of: #"\[v\d+\]"#, options: [.regularExpression, .caseInsensitive]).map { String(file.lastPathComponent[$0].dropFirst().dropLast()) }
+    }
 }
 
 enum SwitchAddons {
@@ -96,7 +105,7 @@ enum SwitchAddons {
                                        kind: id.map(SwitchID.kind))
                 }
         }
-        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        .sorted { $0.file.lastPathComponent.localizedStandardCompare($1.file.lastPathComponent) == .orderedAscending }
     }
 
     /// Copies the file to the game. A half copied file never has the name of a package.

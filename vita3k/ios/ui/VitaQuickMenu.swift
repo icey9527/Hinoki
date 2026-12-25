@@ -71,7 +71,7 @@ final class GameQuickMenuView: UIView {
     private let card = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterialDark))
     private let gloss = CAGradientLayer()
     private let header = UIStackView()
-    private let sectionBar = UIStackView()
+    private let sectionBar = UIView()
     private let sectionScroll = UIScrollView()
     private let grid = UIStackView()
     private let tileScroll = UIScrollView()
@@ -168,8 +168,6 @@ final class GameQuickMenuView: UIView {
         card.contentView.addSubview(resumeButton)
 
         // Sections: capsules, the chosen one filled (as the PS Vita's selected tab)
-        sectionBar.axis = .horizontal
-        sectionBar.spacing = 8
         sectionScroll.showsHorizontalScrollIndicator = false
         sectionScroll.addSubview(sectionBar)
         card.contentView.addSubview(sectionScroll)
@@ -177,7 +175,7 @@ final class GameQuickMenuView: UIView {
             let button = UIButton(type: .system)
             button.addAction(UIAction { [weak self] _ in self?.show(candidate) }, for: .touchUpInside)
             sectionButtons[candidate] = button
-            sectionBar.addArrangedSubview(button)
+            sectionBar.addSubview(button)
         }
         sectionScroll.isHidden = sectionButtons.count < 2
 
@@ -493,10 +491,17 @@ final class GameQuickMenuView: UIView {
         }
         var y = header.frame.maxY + 14
         if !sectionScroll.isHidden {
-            sectionBar.layoutIfNeeded()
-            let barSize = sectionBar.systemLayoutSizeFitting(CGSize(width: UIView.layoutFittingCompressedSize.width, height: 34))
             sectionScroll.frame = CGRect(x: inner.minX, y: y, width: inner.width, height: 34)
-            sectionBar.frame = CGRect(x: 0, y: 0, width: max(barSize.width, 0), height: 34)
+            // each as wide as its name; what's left of the row is shared out, and a row that's too long scrolls
+            let buttons = Section.allCases.compactMap { sectionButtons[$0] }
+            let widths = buttons.map { ceil($0.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: 34)).width) }
+            let spare = max(0, inner.width - widths.reduce(0, +) - 8 * CGFloat(buttons.count - 1)) / CGFloat(buttons.count)
+            var x: CGFloat = 0
+            for (button, width) in zip(buttons, widths) {
+                button.frame = CGRect(x: x, y: 0, width: width + spare, height: 34)
+                x += width + spare + 8
+            }
+            sectionBar.frame = CGRect(x: 0, y: 0, width: x - 8, height: 34)
             sectionScroll.contentSize = sectionBar.frame.size
             y += 34 + 14
         }

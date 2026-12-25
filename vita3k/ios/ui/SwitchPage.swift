@@ -67,7 +67,7 @@ struct SwitchAddonsView: View {
 
     private func label(_ addon: SwitchAddon) -> String {
         let kind = addon.kind == .update ? L("Update") : addon.kind == .dlc ? L("DLC") : L("Update or DLC")
-        return kind + " · " + ByteCountFormatter.string(fromByteCount: addon.bytes, countStyle: .file)
+        return [kind, addon.version, ByteCountFormatter.string(fromByteCount: addon.bytes, countStyle: .file)].compactMap { $0 }.joined(separator: " · ")
     }
 
     private func add(_ urls: [URL]) {

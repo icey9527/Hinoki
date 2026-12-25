@@ -57,6 +57,8 @@ func L(_ key: String) -> String { key }
         try SwitchAddons.add(file("update.nsp"), to: "NX1")
         try SwitchAddons.add(file("dlc.nsp"), to: "NX1")
         check(SwitchAddons.list("NX1").map(\.kind) == [.dlc, .update] && SwitchAddons.list("NX2").isEmpty, "each once, for its game only")
+        let named = SwitchAddon(file: file("Kite Island [0100ABCDEF012800][v65536].nsp"), enabled: true, bytes: 0, kind: .update)
+        check(named.name == "Kite Island" && named.version == "v65536", "a file's name without its tags: \(named.name), \(named.version ?? "-")")
         try SwitchAddons.set(SwitchAddons.list("NX1")[1], of: "NX1", enabled: false)
         check(try fm.contentsOfDirectory(atPath: SwitchAddons.folder("NX1").path) == ["dlc.nsp"], "off: the core doesn't see it")
         check(SwitchAddons.list("NX1").map(\.enabled) == [true, false], "but it is still listed")
