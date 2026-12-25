@@ -113,8 +113,9 @@ jobs:
           "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
 
       # Prebuilt openssl/curl/zlib/boost: saves about 5 minutes
-      - name: Cache vcpkg packages
-        uses: actions/cache@v6
+      - name: Restore vcpkg packages
+        id: vcpkg
+        uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/vcpkg-binary-cache
           key: vcpkg-ios-${{ steps.paths.outputs.image }}-${{ hashFiles('vcpkg.json', '.ci/vcpkg-triplets/*') }}
@@ -199,6 +200,7 @@ jobs:
 
       - name: Save the 3DS core's ccache
         if: always() && steps.core_built.outputs.cache-hit != 'true' && github.event_name != 'pull_request' && github.ref_name != 'switch-core-test'
+        continue-on-error: true
         uses: actions/cache/save@v6
         with:
           path: ${{ steps.core_key.outputs.ccache_dir }}
@@ -206,6 +208,7 @@ jobs:
 
       - name: Save the built 3DS core
         if: steps.core_built.outputs.cache-hit != 'true' && steps.core_build.outcome == 'success' && github.event_name != 'pull_request' && github.ref_name != 'switch-core-test'
+        continue-on-error: true
         uses: actions/cache/save@v6
         with:
           path: artifacts-3ds
@@ -247,6 +250,7 @@ jobs:
       # ones that matter out of the 10 GB a repository has
       - name: Save ccache
         if: always() && github.event_name != 'pull_request' && github.ref_name != 'switch-core-test'
+        continue-on-error: true
         uses: actions/cache/save@v6
         with:
           path: ${{ steps.ccache.outputs.dir }}
@@ -254,10 +258,22 @@ jobs:
 
       - name: Save CMake check results
         if: always() && github.event_name != 'pull_request' && github.ref_name != 'switch-core-test'
+        continue-on-error: true
         uses: actions/cache/save@v6
         with:
           path: ${{ runner.temp }}/cmake-checks
           key: cmake-checks-ios16-${{ steps.paths.outputs.image }}-${{ github.sha }}
+
+      # Split save (was combined actions/cache: post-save only on success,
+      # so a failed build lost every vcpkg package built that run)
+      - name: Save vcpkg packages
+        if: always() && github.event_name != 'pull_request' && github.ref_name != 'switch-core-test'
+        continue-on-error: true
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ runner.temp }}/vcpkg-binary-cache
+          key: ${{ steps.vcpkg.outputs.cache-primary-key }}
 
       - name: Publish release
         if: steps.paths.outputs.release != ''
