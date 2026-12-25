@@ -31,7 +31,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       TARGET_WORKFLOW: "ios.yml"
-      TARGET_REF: "fix/unmapped-gxm-formats"
+      TARGET_REF: "dev"
       FORCE: ${{ inputs.force || false }}
     steps:
       - name: 检查并按需触发构建

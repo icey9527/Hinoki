@@ -20,6 +20,7 @@ on:
       - '.github/workflows/site.yml'
       - 'worker/**'
       - '.github/workflows/worker.yml'
+      - '.github/workflows/keepalive.yml'
   pull_request:
     paths-ignore:
       - '**.md'
@@ -33,6 +34,7 @@ on:
       - '.github/workflows/site.yml'
       - 'worker/**'
       - '.github/workflows/worker.yml'
+      - '.github/workflows/keepalive.yml'
   workflow_dispatch:
     inputs:
       release:
@@ -308,4 +310,18 @@ jobs:
           if ! git diff --cached --quiet; then
             git commit -m "AltStore source: Hinoki ${IPA_VERSION}"
             git push origin HEAD:main
+          fi
+
+      - name: Publish dev prerelease
+        if: github.ref_name == 'dev' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp "$IPA_PATH" Hinoki-dev.ipa
+          notes="Dev build ${GITHUB_SHA::7} ($(date -u +%Y-%m-%d))"
+          if gh release view dev > /dev/null 2>&1; then
+            gh release upload dev Hinoki-dev.ipa --clobber
+            gh release edit dev --title "Hinoki dev" --notes "$notes" --prerelease
+          else
+            gh release create dev Hinoki-dev.ipa --target "$GITHUB_SHA" --title "Hinoki dev" --notes "$notes" --prerelease
           fi
