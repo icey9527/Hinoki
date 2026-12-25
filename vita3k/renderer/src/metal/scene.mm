@@ -81,7 +81,8 @@ static void set_context_impl(MetalContext &context, MemState &mem, MetalRenderTa
             ctx.color_texture = surface->texture;
             ctx.color_format = surface->pixel_format;
             // the same surface drawn with or without gamma correction this time: a view of it
-            const MTLPixelFormat wanted = color.gamma ? to_srgb(to_linear(surface->pixel_format)) : to_linear(surface->pixel_format);
+            // Experiment (PCSG00228 washed out): shield RT gamma like Vulkan
+            const MTLPixelFormat wanted = to_linear(surface->pixel_format);
             if (wanted != surface->pixel_format) {
                 const vk::ComponentMapping identity{};
                 if (id<MTLTexture> view = impl.surfaces.view_of(*surface, wanted, identity)) {

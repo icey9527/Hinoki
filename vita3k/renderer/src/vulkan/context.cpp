@@ -154,8 +154,11 @@ void set_context(VKContext &context, MemState &mem, VKRenderTarget *rt, const Fe
         context.record.is_gamma_corrected = static_cast<bool>(color_surface_fin->gamma);
         vk_format = color::translate_surface_format(context.record.color_base_format,
             context.state.support_native_rgba4_surface, features.support_shader_interlock);
-        if (color_surface_fin->gamma && vk_format == vk::Format::eR8G8B8A8Unorm)
-            vk_format = vk::Format::eR8G8B8A8Srgb;
+        // Experiment (PCSG00228 washed out): shield RT gamma in the render pass too.
+        // e4acec3 only shielded the surface cache, leaving the render pass sRGB, so
+        // the encode still happened. Log the raw gamma mode once for diagnosis.
+        if (color_surface_fin->gamma)
+            LOG_WARN_ONCE("Vulkan: color surface gamma mode {} shielded (washed-out experiment)", color_surface_fin->gamma);
     } else {
         // Depth-only scenes use a transient color attachment. The unused guest format may be garbage.
         color_surface_fin = nullptr;
