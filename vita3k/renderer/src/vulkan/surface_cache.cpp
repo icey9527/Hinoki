@@ -465,7 +465,8 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_color_surface_for_framebuffer(Mem
     else
         tiling = SurfaceTiling::Tiled;
 
-    const bool is_srgb = color->gamma != 0;
+    // Experiment: shield RT gamma (double linear->sRGB makes PCSG00228 washed out)
+    const bool is_srgb = false;
     if (is_srgb) {
         if (vk_format == vk::Format::eR8G8B8A8Unorm) {
             vk_format = vk::Format::eR8G8B8A8Srgb;
@@ -840,7 +841,6 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
         // use the other view with the correct swizzle / gamma correction if anything differs
         const bool use_alternate = vk_format != info.texture.format || swizzle != info.swizzle;
         TextureLookupResult result = sample_whole_surface(use_alternate, vkutil::color_to_texture_swizzle(info.swizzle, swizzle));
-        result.format = info.texture.format;
         return result;
     }
 
