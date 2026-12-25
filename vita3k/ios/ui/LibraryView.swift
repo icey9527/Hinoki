@@ -998,20 +998,33 @@ private struct ImportPickers: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            // UIKit's document picker, not SwiftUI's .fileImporter: on iOS 15 / TrollStore installs
-            // the latter often fails to open at all, opens only once, or hands back unusable items.
-            // Same route as a game's imports (HinokiImporter); Hinoki's own picker is the fallback.
-            .onValueChange(of: showingImporter) { _, requested in
-                guard requested else { return }
-                showingImporter = false
-                if !SystemDocumentPicker.present(types: importerTypes, multiple: true, onPick: picked) {
-                    showingBuiltInPicker = true
+            // UIKit's document picker in a SwiftUI sheet, not SwiftUI's .fileImporter (on iOS 15 /
+            // TrollStore installs the latter often fails to open, opens only once, or hands back
+            // unusable items) and not presented imperatively over the closing menu either: the
+            // sheet keeps the coordinator alive and asCopy puts picked files in the app's own
+            // container, so no security-scope access to the originals is needed. Folders stay
+            // in place (copying a whole game folder would waste space); unreadable picks fall
+            // back to Hinoki's own picker.
+            .sheet(isPresented: $showingImporter) {
+                DocumentPickerSheet(types: pickerTypes, multiple: true, asCopy: !isFolderImport,
+                                    onPick: { urls in
+                                        showingImporter = false
+                                        picked(urls)
+                                    },
+                                    onCancel: { showingImporter = false })
+                    .ignoresSafeArea()
+            }
+            // A second .sheet on the same view is unreliable on iOS 15; hang it off a background
+            .background(
+                Color.clear.sheet(isPresented: $showingBuiltInPicker) {
+                    HinokiFilePicker { model.enqueue($0) }
                 }
-            }
-            .sheet(isPresented: $showingBuiltInPicker) {
-                HinokiFilePicker { model.enqueue($0) }
-            }
+            )
     }
+
+    private var isFolderImport: Bool { importerTypes.contains(.folder) }
+
+    private var pickerTypes: [UTType] { isFolderImport ? [.folder] : [.item, .data, .content] }
 
     private func picked(_ urls: [URL]) {
         let readable = urls.filter(Self.readable)

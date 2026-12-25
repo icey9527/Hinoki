@@ -330,6 +330,47 @@ final class SystemDocumentPicker: NSObject, UIDocumentPickerDelegate {
     }
 }
 
+/// The system document picker as a SwiftUI sheet (the library import, as ARMSX2 does it):
+/// SwiftUI owns the coordinator's lifetime, so the pick callback can't be lost, and asCopy puts
+/// the picked files in the app's own container instead of relying on security-scope access to
+/// the originals, which re-signed / TrollStore installs may not get (tapping a file did nothing).
+struct DocumentPickerSheet: UIViewControllerRepresentable {
+    let types: [UTType]
+    let multiple: Bool
+    let asCopy: Bool
+    let onPick: ([URL]) -> Void
+    let onCancel: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick, onCancel: onCancel) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: asCopy)
+        picker.allowsMultipleSelection = multiple
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        private let onPick: ([URL]) -> Void
+        private let onCancel: () -> Void
+
+        init(onPick: @escaping ([URL]) -> Void, onCancel: @escaping () -> Void) {
+            self.onPick = onPick
+            self.onCancel = onCancel
+        }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            onPick(urls)
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            onCancel()
+        }
+    }
+}
+
 /// Picks files (or folders) for one of a game's imports: the system picker, or Hinoki's own when that is
 /// preferred (Settings, as the library does) or when the system picker hands back something unreadable
 /// (some developer-certificate installs and LiveContainer).
