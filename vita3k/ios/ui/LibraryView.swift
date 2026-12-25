@@ -998,18 +998,38 @@ private struct ImportPickers: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .fileImporter(isPresented: $showingImporter, allowedContentTypes: importerTypes, allowsMultipleSelection: true) { result in
-                switch result {
-                case .success(let urls):
-                    model.enqueue(urls)
-                case .failure:
-                    // The system picker fails for some developer-certificate signed installs: Hinoki's own instead
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { showingBuiltInPicker = true }
+            // UIKit's document picker, not SwiftUI's .fileImporter: on iOS 15 / TrollStore installs
+            // the latter often fails to open at all, opens only once, or hands back unusable items.
+            // Same route as a game's imports (HinokiImporter); Hinoki's own picker is the fallback.
+            .onValueChange(of: showingImporter) { _, requested in
+                guard requested else { return }
+                showingImporter = false
+                if !SystemDocumentPicker.present(types: importerTypes, multiple: true, onPick: picked) {
+                    showingBuiltInPicker = true
                 }
             }
             .sheet(isPresented: $showingBuiltInPicker) {
                 HinokiFilePicker { model.enqueue($0) }
             }
+    }
+
+    private func picked(_ urls: [URL]) {
+        let readable = urls.filter(Self.readable)
+        if urls.isEmpty || readable.count < urls.count {
+            // The system picker fails for some developer-certificate signed installs: Hinoki's own instead
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { showingBuiltInPicker = true }
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { model.enqueue(readable) }
+    }
+
+    private static func readable(_ url: URL) -> Bool {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        var isFolder: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder) else { return false }
+        return isFolder.boolValue ? (try? FileManager.default.contentsOfDirectory(atPath: url.path)) != nil
+                                  : FileManager.default.isReadableFile(atPath: url.path)
     }
 }
 
