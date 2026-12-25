@@ -158,7 +158,7 @@ void set_context(VKContext &context, MemState &mem, VKRenderTarget *rt, const Fe
         // e4acec3 only shielded the surface cache, leaving the render pass sRGB, so
         // the encode still happened. Log the raw gamma mode once for diagnosis.
         if (color_surface_fin->gamma)
-            LOG_WARN_ONCE("Vulkan: color surface gamma mode {} shielded (washed-out experiment)", color_surface_fin->gamma);
+            LOG_WARN_ONCE("Vulkan: color surface gamma mode {} shielded (washed-out experiment)", static_cast<int>(color_surface_fin->gamma));
     } else {
         // Depth-only scenes use a transient color attachment. The unused guest format may be garbage.
         color_surface_fin = nullptr;
