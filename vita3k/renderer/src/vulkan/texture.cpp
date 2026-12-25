@@ -351,10 +351,24 @@ bool VKTextureCache::init(const bool hashless_texture_cache, const fs::path &tex
         LOG_INFO("PVRTC textures: {}", support_pvrt ? "native (GPU)" : (state.support_pvrtc ? "decompressed (turned off)" : "decompressed (GPU has no PVRTC)"));
     }
 
-    // check for dxt support
-    const vk::FormatProperties dxt_support = state.physical_device.getFormatProperties(vk::Format::eBc1RgbaSrgbBlock);
+    // Check for BCn support. Format properties alone are not enough: on iOS 15 MoltenVK reports
+    // BC formats as sampled, and on M-series iPads supportsBCTextureCompression wrongly answers
+    // YES, but Metal refuses to create BC textures there (MTLDebugValidateMTLPixelFormat abort,
+    // pixelFormat 134 = BC3). Capability queries cannot be trusted on iOS, so gate on the
+    // platform first, then on the textureCompressionBC feature and the BC1 format probe.
+    // On iOS, BCn textures take the CPU decompression path (bcn_to_rgba8 + cache decompress).
+    const vk::FormatProperties bc1_props = state.physical_device.getFormatProperties(vk::Format::eBc1RgbaSrgbBlock);
+    const bool bc1_sampled = static_cast<bool>(bc1_props.optimalTilingFeatures & vk::FormatFeatureFlagBits::eSampledImage);
+    const bool bc_feature = static_cast<bool>(state.physical_device.getFeatures().textureCompressionBC);
+#if defined(VITA3K_PLATFORM_IOS)
+    const bool platform_native_bc = false;
+#else
+    const bool platform_native_bc = true;
+#endif
     // support_dxt might have already been set by the bcn patch on android
-    support_dxt |= static_cast<bool>(dxt_support.optimalTilingFeatures & vk::FormatFeatureFlagBits::eSampledImage);
+    support_dxt = platform_native_bc && bc_feature && (support_dxt || bc1_sampled);
+    LOG_INFO("BC textures: {} (platform_native={}, textureCompressionBC={}, BC1 sampled={})",
+        support_dxt ? "native (GPU)" : "decompressed", platform_native_bc ? 1 : 0, bc_feature ? 1 : 0, bc1_sampled ? 1 : 0);
 
     // check for astc support
     const vk::FormatProperties astc_support = state.physical_device.getFormatProperties(vk::Format::eAstc4x4SrgbBlock);
