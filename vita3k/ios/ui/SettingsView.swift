@@ -1592,6 +1592,8 @@ struct EdenHost: UIViewControllerRepresentable {
     /// Loads the core, once. nil, or what the player can do about it. A failure isn't kept: the next try looks again.
     private static func load() -> String? {
         if module != nil { return nil }
+        // The core needs iOS 16; say that instead of blaming the signature.
+        if !SwitchCatalog.supported { return L(SwitchCatalog.unsupportedMessage) }
         let name = "libHinokiEden.dylib"
         // Where the app says it is, and where its code was really loaded from: other apps that install Hinoki
         // (LiveContainer) can put it in another folder

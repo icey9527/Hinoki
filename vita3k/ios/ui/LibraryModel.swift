@@ -655,9 +655,24 @@ final class LibraryModel: ObservableObject {
     // MARK: Importing
 
     func enqueue(_ urls: [URL]) {
+        // The Switch core needs iOS 16; on older systems don't copy multi-GB games into the
+        // library at all. Drop the picker's Inbox copies and say so plainly.
+        if !SwitchCatalog.supported {
+            let switchPicks = urls.filter { SwitchCatalog.isGame($0) }
+            if !switchPicks.isEmpty {
+                switchPicks.forEach { Self.removeInboxCopy($0) }
+                lastMessage = L(SwitchCatalog.unsupportedMessage)
+            }
+            let rest = urls.filter { !SwitchCatalog.isGame($0) }
+            if !rest.isEmpty { enqueue(rest) }
+            return
+        }
         let addons = urls.filter { SwitchCatalog.isGame($0) && Self.scoped($0, SwitchID.addon) != nil }
         if !addons.isEmpty { addSwitchAddons(addons, after: urls.filter { !addons.contains($0) }) }
+        // asCopy picks land in Documents/Inbox; move Switch games into Eden/roms so the
+        // library owns them and deleting the entry deletes the file (no Inbox orphans).
         let switchFiles = urls.filter { SwitchCatalog.isGame($0) && !addons.contains($0) }
+            .map { SwitchCatalog.adoptInboxCopy($0) }
         if !switchFiles.isEmpty {
             let before = Set(apps.filter { $0.isSwitch }.map { $0.path })
             let failed = SwitchCatalog.remember(switchFiles)
@@ -701,6 +716,13 @@ final class LibraryModel: ObservableObject {
         processNext()
     }
 
+    /// Deletes a file only when it is the document picker's copy in Documents/Inbox.
+    /// Originals picked in place (folders, built-in picker) are never touched.
+    static func removeInboxCopy(_ url: URL) {
+        guard SwitchCatalog.isInboxCopy(url) else { return }
+        try? FileManager.default.removeItem(at: url)
+    }
+
     static func scoped<T>(_ url: URL, _ read: (URL) -> T?) -> T? {
         let access = url.startAccessingSecurityScopedResource()
         defer { if access { url.stopAccessingSecurityScopedResource() } }
@@ -713,6 +735,7 @@ final class LibraryModel: ObservableObject {
             let games = apps.filter(\.isSwitch)
             Task {
                 var added: [String] = [], lost: [String] = [], problems: [String] = []
+                defer { files.forEach { Self.removeInboxCopy($0) } }
                 for file in files {
                     guard let id = Self.scoped(file, SwitchID.addon) else { continue }
                     guard let game = games.first(where: { SwitchTitle.number(of: $0).map { SwitchID.same($0, id) } == true }) else {
@@ -766,6 +789,7 @@ final class LibraryModel: ObservableObject {
                 let accessing = url.startAccessingSecurityScopedResource()
                 let text = SaveTransfer.restore(url, apps: apps)
                 if accessing { url.stopAccessingSecurityScopedResource() }
+                Self.removeInboxCopy(url)
                 await MainActor.run {
                     self.installing = false
                     self.installProgress = nil
@@ -792,6 +816,9 @@ final class LibraryModel: ObservableObject {
                 Unmanaged<ProgressBox>.fromOpaque(ctx).takeUnretainedValue().handler(Double(percent))
             }, context, &message)
             if accessing { url.stopAccessingSecurityScopedResource() }
+            // Install-type imports (VPK/pkg/zip/...) are unpacked into the library; the
+            // picker's Inbox copy has served its purpose either way.
+            Self.removeInboxCopy(url)
             Unmanaged<ProgressBox>.fromOpaque(context).release()
             let text = takeString(message) ?? (ok ? "Installed." : "Installation failed.")
 
@@ -895,6 +922,53 @@ enum SwitchCatalog {
         ["nsp", "xci", "nca", "nro", "nso", "kip"].contains(url.pathExtension.lowercased())
     }
 
+    /// The Eden core is built for iOS 16 (MetalFX); it cannot load on iOS 15.
+    static var supported: Bool {
+        ProcessInfo.processInfo.isOperatingSystemAtLeast(
+            OperatingSystemVersion(majorVersion: 16, minorVersion: 0, patchVersion: 0))
+    }
+    static let unsupportedMessage =
+        "Nintendo Switch games aren't supported on this iOS version: they need iOS 16 or newer. The Switch game was not imported."
+
+    /// One spelling per file: /var vs /private/var and symlinks must not split identity.
+    static func canonical(_ path: String) -> String {
+        URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
+    }
+    static func canonical(_ url: URL) -> String { canonical(url.path) }
+
+    static var inbox: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Inbox", isDirectory: true)
+    }
+    static func isInboxCopy(_ url: URL) -> Bool {
+        canonical(url).hasPrefix(canonical(inbox) + "/")
+    }
+
+    /// Moves a picker copy from Documents/Inbox into Eden/roms (owned, deletable).
+    /// Files picked in place are returned unchanged.
+    static func adoptInboxCopy(_ url: URL) -> URL {
+        guard isInboxCopy(url) else { return url }
+        let fm = FileManager.default
+        let roms = SwitchFolders.root.appendingPathComponent("roms", isDirectory: true)
+        try? fm.createDirectory(at: roms, withIntermediateDirectories: true)
+        var dest = roms.appendingPathComponent(url.lastPathComponent)
+        if canonical(dest) != canonical(url), fm.fileExists(atPath: dest.path) {
+            let stem = url.deletingPathExtension().lastPathComponent
+            let ext = url.pathExtension
+            var n = 2
+            repeat {
+                dest = roms.appendingPathComponent(ext.isEmpty ? "\(stem) \(n)" : "\(stem) \(n).\(ext)")
+                n += 1
+            } while fm.fileExists(atPath: dest.path)
+        }
+        do {
+            if canonical(dest) != canonical(url) { try fm.moveItem(at: url, to: dest) }
+            return dest
+        } catch {
+            return url
+        }
+    }
+
     static func remember(_ files: [URL]) -> Int {
         var marks = UserDefaults.standard.array(forKey: key) as? [Data] ?? []
         var failed = 0
@@ -913,7 +987,9 @@ enum SwitchCatalog {
                 continue
             }
             marks.removeAll { old in
-                (try? URL(resolvingBookmarkData: old, options: [], relativeTo: nil, bookmarkDataIsStale: &stale))?.path == url.path
+                guard let resolved = try? URL(resolvingBookmarkData: old, options: [], relativeTo: nil, bookmarkDataIsStale: &stale)
+                else { return false }
+                return canonical(resolved) == canonical(url)
             }
             marks.append(data)
         }
@@ -923,8 +999,10 @@ enum SwitchCatalog {
 
     /// Its file is only deleted when it is Hinoki's own copy
     static func ownsFile(_ game: GameApp) -> Bool {
-        let roms = SwitchFolders.root.appendingPathComponent("roms").resolvingSymlinksInPath().path + "/"
-        return URL(fileURLWithPath: game.path).resolvingSymlinksInPath().path.hasPrefix(roms)
+        let path = canonical(game.path)
+        let roms = canonical(SwitchFolders.root.appendingPathComponent("roms")) + "/"
+        // Inbox copies from older imports are Hinoki's too; deleting must not orphan them.
+        return path.hasPrefix(roms) || path.hasPrefix(canonical(inbox) + "/")
     }
 
     static func remove(_ game: GameApp) {
@@ -933,7 +1011,7 @@ enum SwitchCatalog {
         let marks = (prefs.array(forKey: key) as? [Data] ?? []).filter { mark in
             var stale = false
             guard let url = try? URL(resolvingBookmarkData: mark, options: [], relativeTo: nil, bookmarkDataIsStale: &stale) else { return true }
-            return url.path != game.path
+            return canonical(url) != canonical(game.path)
         }
         prefs.set(marks, forKey: key)
         if ownsFile(game) { try? FileManager.default.removeItem(atPath: game.path) }
@@ -961,9 +1039,9 @@ enum SwitchCatalog {
         }
         var seen = Set<String>()
         return urls.compactMap { url -> GameApp? in
-            guard isGame(url), seen.insert(url.path).inserted else { return nil }
+            guard isGame(url), seen.insert(canonical(url)).inserted else { return nil }
             let filename = url.deletingPathExtension().lastPathComponent
-            let identity = url.path.hasPrefix(root.path + "/") ? url.lastPathComponent : url.path
+            let identity = canonical(url).hasPrefix(canonical(root) + "/") ? url.lastPathComponent : canonical(url)
             let id = "NX" + SHA256.hash(data: Data(identity.utf8)).prefix(10).map { String(format: "%02x", $0) }.joined()
             let icons = root.appendingPathComponent("icons")
             let cleaned = filename.replacingOccurrences(of: #"\s*\[[^\]]*\]"#, with: "", options: .regularExpression)

@@ -1391,6 +1391,7 @@
 "Nintendo Switch games can't start: iOS didn't accept a part of Hinoki. Sign Hinoki again in the app you installed it with, or install it again." = "无法启动 Nintendo Switch 游戏：iOS 未接受 Hinoki 的一部分。请在安装 Hinoki 的应用中重新签名，或重新安装。";
 "Nintendo Switch games can't start: a part of Hinoki is missing on this phone. If you just updated, close Hinoki in the app switcher and open it again. If that doesn't help, install Hinoki again over this copy. Don't delete it first, your games and saves are in it." = "无法启动 Nintendo Switch 游戏：这部 iPhone 上缺少 Hinoki 的一部分。如果刚刚更新过，请在应用切换器中关闭 Hinoki 并重新打开。如果仍然不行，请直接覆盖安装 Hinoki。请勿先删除，你的游戏和存档都在里面。";
 "Nintendo Switch games need an iPhone XS, XR or newer (A12 chip)." = "Nintendo Switch 游戏需要 iPhone XS、XR 或更新机型（A12 芯片）。";
+"Nintendo Switch games aren't supported on this iOS version: they need iOS 16 or newer. The Switch game was not imported." = "此 iOS 版本不支持 Nintendo Switch 游戏：需要 iOS 16 或更高版本。未导入该 Switch 游戏。";
 "Nintendo Switch games can't start: Hinoki's parts don't belong together. Install it again over this copy." = "无法启动 Nintendo Switch 游戏：Hinoki 的各部分不匹配。请直接覆盖安装。";
 "Back to the library" = "返回游戏库";
 "its cloud save hasn't arrived on this device yet. Nothing was changed." = "它的云存档尚未到达本设备。未做任何更改。";
