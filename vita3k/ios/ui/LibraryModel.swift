@@ -718,7 +718,7 @@ final class LibraryModel: ObservableObject {
 
     /// Deletes a file only when it is the document picker's copy in Documents/Inbox.
     /// Originals picked in place (folders, built-in picker) are never touched.
-    static func removeInboxCopy(_ url: URL) {
+    nonisolated static func removeInboxCopy(_ url: URL) {
         guard SwitchCatalog.isInboxCopy(url) else { return }
         try? FileManager.default.removeItem(at: url)
     }
